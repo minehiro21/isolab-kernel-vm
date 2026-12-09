@@ -1,36 +1,71 @@
 # isolab-kernel-vm
 
-A small, documented development environment for learning Linux kernel development inside an Ubuntu VM, while keeping an Ubuntu 26.04 host out of the experiment.
+A documented development environment for learning Linux kernel development inside an Ubuntu VM while keeping an Ubuntu 26.04 host out of experiments.
 
-## Scope
+## Scope and safety boundary
 
-This repository documents environment setup and recovery. It does not contain kernel implementations or experimental kernel code.
+- Use KVM/QEMU on the host and perform kernel builds and experiments inside the guest.
+- Do not use Docker for this setup.
+- Host setup and guest setup are separate. The scripts here cover read-only host checks, an opt-in host package installation, and VM creation preflight only.
+- No script installs a guest OS, creates a VM disk, or changes host firmware settings.
+- A VM reduces the impact of guest crashes but is not an absolute security boundary. Keep host/guest sharing and device passthrough disabled unless separately reviewed.
+- Vega iGPU passthrough is not assumed or configured.
 
-- Run the lab in an Ubuntu guest managed by KVM/QEMU.
-- Keep kernel builds, module experiments, and any Docker/Podman containers inside the guest VM.
-- Use VM snapshots and tested rollback steps as recovery aids.
-- Treat containers as guest-side dependency management: they share the guest kernel and are not a substitute for VM isolation.
-- Do not run setup commands on the host unless a step is explicitly marked **Host** and its effects are explained.
+## Repository layout
 
-## Design principles
+```text
+scripts/
+  01_check_host.sh
+  02_install_kvm.sh
+  03_check_vm_prerequisites.sh
+```
 
-The guest VM is the experiment boundary; the host remains the protected system. Virtualization reduces the chance that a guest kernel crash affects the host, but it is not an absolute security guarantee. Avoid unnecessary host/guest file sharing and device passthrough.
+## Host setup
 
-KVM/libvirt offers different VM execution modes with different trade-offs. We will document the chosen mode only after reviewing its privileges, AppArmor confinement, storage, and networking behavior for this use case.
+Run the read-only check first:
 
-## Setup status
+```bash
+bash scripts/01_check_host.sh
+```
 
-This repository is a starting point. Host prerequisites, VM creation, snapshot/rollback, and guest tooling still need to be documented before any setup scripts are added.
+It reports OS/kernel/architecture, CPU virtualization flags, KVM device access, memory, free space, and visible PCI devices. It makes no changes. If virtualization flags are absent, inspect firmware settings yourself; the script does not change them.
+
+Review the installer before use. Its default mode only prints planned actions:
+
+```bash
+bash scripts/02_install_kvm.sh
+```
+
+To install packages on an Ubuntu host, pass `--apply` and type `INSTALL` at its prompt:
+
+```bash
+bash scripts/02_install_kvm.sh --apply
+```
+
+This installs `qemu-kvm`, `libvirt-daemon-system`, `libvirt-clients`, and `virtinst`, refreshes apt metadata, and enables/starts libvirt. It does not change group membership, configure a bridge, create a VM, or set up GPU passthrough. Review package and service changes before confirming. Do not run this command unless you intend to change the host.
+
+## VM creation preflight
+
+After host setup, inspect libvirt and available host resources:
+
+```bash
+bash scripts/03_check_vm_prerequisites.sh
+```
+
+This check is read-only. Before creating a guest, decide the Ubuntu guest release, vCPU/RAM/disk limits, disk location, installation media and checksum, and networking mode. Prefer a disposable guest disk and take a powered-off baseline snapshot before kernel changes.
+
+VM creation commands will be documented in a later step after those resource and networking choices are recorded. Keep the host installation and guest provisioning steps distinct.
+
+## Guest setup
+
+Install Ubuntu in the VM using the selected official installation media. Kernel headers, compilers, source trees, and all KNOD experiments belong inside the guest. Do not run guest instructions on the host. This repository does not yet provide a guest setup script.
+
+## Recovery and limitations
+
+A VM snapshot is a convenience, not a backup. Keep any important source changes in version control outside the disposable guest disk. This initial setup does not configure automatic snapshots, bridged networking, shared folders, PCI passthrough, or power measurement.
 
 ## References
 
-These upstream projects and guides are references; their setup commands are not copied or run automatically.
-
-- [Canonical Ubuntu Server documentation: libvirt](https://github.com/canonical/ubuntu-server-documentation/blob/main/docs/how-to/virtualisation/libvirt.md) — KVM/libvirt setup, VM management, and system versus session mode trade-offs.
-- [Canonical Ubuntu Server documentation: QEMU](https://github.com/canonical/ubuntu-server-documentation/blob/main/docs/how-to/virtualisation/qemu.md) — QEMU/KVM concepts and virtual disk basics.
-- [UIUC CS 423 kernel development environment guide](https://github.com/cs423-uiuc/cs423-uiuc.github.io/blob/master/fall26/mps/MP0.md) — a course-specific kernel build and QEMU workflow; it assumes Ubuntu 24.04 and is not a direct host setup guide.
-- [aweeraman/kernel-utils](https://github.com/aweeraman/kernel-utils) — small helpers for booting a built kernel with QEMU; relevant later, once the VM environment is ready for kernel testing.
-
-## Licensing
-
-This repository is licensed under the MIT License. See [LICENSE](LICENSE).
+- [Canonical Ubuntu Server documentation: libvirt](https://github.com/canonical/ubuntu-server-documentation/blob/main/docs/how-to/virtualisation/libvirt.md)
+- [Canonical Ubuntu Server documentation: QEMU](https://github.com/canonical/ubuntu-server-documentation/blob/main/docs/how-to/virtualisation/qemu.md)
+- [UIUC CS 423 kernel development environment guide](https://github.com/cs423-uiuc/cs423-uiuc.github.io/blob/master/fall26/mps/MP0.md) — course-specific guest workflow, not a host setup guide.
